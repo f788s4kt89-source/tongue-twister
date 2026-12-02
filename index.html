@@ -25,6 +25,10 @@ header h1{font-size:17px;margin:0;font-weight:700}
 .ring{position:absolute;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;border:16px solid #f2a3bf;box-shadow:inset 0 -6px 0 #d97a9b,0 8px 12px rgba(0,0,0,.35);left:12%;top:80%;opacity:0;z-index:3}
 @keyframes fly{from{left:12%;top:80%;opacity:1}to{left:71%;top:46%;opacity:1}}
 .ring.fly{animation:fly .6s ease-out forwards}
+@keyframes bounce{0%{left:71%;top:46%;opacity:1;transform:rotate(0deg)}35%{left:63%;top:60%;transform:rotate(-40deg)}100%{left:44%;top:86%;opacity:0;transform:rotate(-120deg)}}
+.ring.bounce{animation:bounce .7s ease-out forwards}
+@keyframes through{0%{left:71%;top:46%;opacity:1;transform:scale(1)}100%{left:50%;top:14%;opacity:0;transform:scale(.3)}}
+.ring.through{animation:through .8s ease-in forwards}
 .ring.hit{box-shadow:0 0 0 6px #6fe38a,0 0 24px #6fe38a}
 .play{position:absolute;left:14px;bottom:14px;background:rgba(0,0,0,.6);border:0;color:#fff;padding:8px 14px;border-radius:6px;font-size:14px;cursor:pointer;z-index:4}
 .panel{width:100%;max-width:720px;padding:16px 18px 24px;display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -60,10 +64,7 @@ footer{font-size:13px;opacity:.6;padding:0 18px 24px;max-width:720px;line-height
 </div>
 
 <div class="panel" id="panel">
-  <div id="beats">
-    <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
-  </div>
-  <div id="msg">‘시작’ 버튼을 누르면 박자가 시작됩니다.</div>
+  <div id="msg">‘시작’ 버튼을 누르면 게임이 시작됩니다.</div>
   <div id="heard"></div>
   <div class="btns">
     <button class="b primary" id="startBtn" onclick="startGame()">시작</button>
@@ -85,7 +86,6 @@ footer{font-size:13px;opacity:.6;padding:0 18px 24px;max-width:720px;line-height
 
 <script>
 const WORDS = ['right','light','rock','lock','road','load','red','led'];
-const BPM = 90, BEAT = 60000 / BPM;
 let idx = 0, n = 0, timer = null, rec = null, done = false, ac = null, listening = false;
 
 const $ = id => document.getElementById(id);
@@ -98,18 +98,6 @@ function setControls(running){
   $('startBtn').disabled = running;
   $('okBtn').disabled = !running;
   $('noBtn').disabled = !running;
-}
-
-function beep(accent){
-  try{
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.value = accent ? 1200 : 800;
-    g.gain.setValueAtTime(0.2, ac.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.08);
-    o.connect(g).connect(ac.destination);
-    o.start(); o.stop(ac.currentTime + 0.09);
-  }catch(e){}
 }
 
 function speak(){
@@ -126,9 +114,21 @@ function setDots(b){
 }
 
 function throwRing(){
-  ring.classList.remove('fly');
+  ring.classList.remove('fly', 'bounce', 'through');
   void ring.offsetWidth;
   ring.classList.add('fly');
+}
+
+function bounceRing(){
+  ring.classList.remove('fly', 'bounce', 'through');
+  void ring.offsetWidth;
+  ring.classList.add('bounce');
+}
+
+function passRing(){
+  ring.classList.remove('fly', 'bounce', 'through');
+  void ring.offsetWidth;
+  ring.classList.add('through');
 }
 
 function stopAll(){
@@ -139,45 +139,35 @@ function stopAll(){
 
 function beginStage(){
   stopAll();
-  done = false; n = 0;
-  ring.classList.remove('fly', 'hit');
-  boardWord.textContent = '';
+  done = false;
+  ring.classList.remove('fly', 'bounce', 'through', 'hit');
   board.classList.remove('shake');
+  boardWord.textContent = WORDS[idx];
   $('heard').textContent = '';
   $('progress').textContent = `${idx + 1} / ${WORDS.length}`;
-  msg('박자에 맞춰 준비하세요… 1, 2, 3, 4');
-  timer = setInterval(tick, BEAT);
-  tick();
-}
-
-function tick(){
-  if(n < 4){
-    setDots(n); beep(n === 0);
-    msg(`준비 ${n + 1}`);
-  } else {
-    const b = n % 4;
-    setDots(b); beep(b === 0);
-    if(n === 4){
-      boardWord.textContent = WORDS[idx];
-      msg('이 단어를 박자에 맞춰 말해 보세요!');
-      listen();
-    }
-    if(b === 0) throwRing();
-  }
-  n++;
+  msg('이 단어를 정확히 말해 보세요!');
+  throwRing();
+  listen();
 }
 
 function getRecognizer(){
   if(rec) return rec;
   rec = new SR();
   rec.lang = 'en-US';
-  rec.interimResults = false;
+  rec.interimResults = true;
   rec.maxAlternatives = 5;
   rec.onresult = e => {
     if(done) return;
-    const alts = [...e.results[0]].map(a => norm(a.transcript));
-    $('heard').textContent = '들린 말: ' + e.results[0][0].transcript;
-    if(alts.includes(norm(WORDS[idx]))) pass(); else fail();
+    let hit = false, said = '';
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      for(const alt of e.results[i]){
+        said = alt.transcript;
+        if(alt.transcript.toLowerCase().split(/\s+/).map(norm).includes(norm(WORDS[idx]))) hit = true;
+      }
+    }
+    $('heard').textContent = '들린 말: ' + said;
+    if(hit) pass();
+    else if(e.results[e.results.length - 1].isFinal) fail();
   };
   rec.onerror = e => {
     if(e.error === 'no-speech' || e.error === 'aborted') return;
@@ -210,6 +200,7 @@ function fail(){
   board.classList.remove('shake');
   void board.offsetWidth;
   board.classList.add('shake');
+  bounceRing();
   msg('아직이에요! 다시 말해 보세요. 🔁');
 }
 
@@ -217,7 +208,7 @@ function pass(){
   if(done) return;
   done = true;
   stopAll();
-  ring.classList.add('hit');
+  passRing();
   msg('✔ 정확해요! 다음 단어로 갑니다.');
   setTimeout(() => {
     idx++;
@@ -227,19 +218,16 @@ function pass(){
 }
 
 function teacherPass(){
-  if(n < 5){ msg('단어가 나온 뒤에 확인해 주세요.'); return; }
   pass();
 }
 
 function teacherFail(){
-  if(n < 5 || done) return;
-  fail();
+  if(!done) fail();
 }
 
 function finish(){
   stopAll();
   setControls(false);
-  setDots(-1);
   ring.classList.remove('fly');
   boardWord.textContent = '🎉';
   $('progress').textContent = `${WORDS.length} / ${WORDS.length}`;
