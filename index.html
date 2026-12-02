@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tongue Twister – R/L 발음 게임 (USE 단계)</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:#2a2d33;color:#fff;display:flex;flex-direction:column;align-items:center}
+header{width:100%;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;background:#1c1e23}
+header h1{font-size:17px;margin:0;font-weight:700}
+#progress{font-size:14px;opacity:.8}
+.scene{position:relative;width:100%;max-width:720px;height:380px;overflow:hidden;background:linear-gradient(#9a9ba0,#77797e 55%,#5b5d62)}
+.title{position:absolute;left:20px;top:22px;font-size:22px;font-weight:700;text-shadow:0 2px 4px rgba(0,0,0,.4);z-index:2}
+.track{position:absolute;left:-20%;right:-20%;bottom:-60px;height:340px;background:#2d3c52;transform:perspective(380px) rotateX(55deg);transform-origin:50% 100%}
+.track::before,.track::after{content:"";position:absolute;top:0;bottom:0;width:18px;background:repeating-linear-gradient(-45deg,#d83b3b 0 12px,#fff 12px 24px)}
+.track::before{left:0}
+.track::after{right:0}
+.board{position:absolute;right:14%;top:60px;width:210px;height:170px;background:linear-gradient(#f0cf93,#c99a58);border-radius:6px;box-shadow:0 6px 0 #7b5530,inset 0 0 0 6px #d8ab6c;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#2b1d0e}
+.board .word{font-size:44px;font-weight:900;letter-spacing:1px;min-height:52px}
+.board .target{width:64px;height:64px;border-radius:50%;border:10px solid #5b4632;margin-top:8px}
+.board.back{width:90px;height:110px;top:30px;right:2%;filter:brightness(.8);box-shadow:0 4px 0 #7b5530}
+.board.shake{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.ring{position:absolute;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;border:16px solid #f2a3bf;box-shadow:inset 0 -6px 0 #d97a9b,0 8px 12px rgba(0,0,0,.35);left:12%;top:80%;opacity:0;z-index:3}
+@keyframes fly{from{left:12%;top:80%;opacity:1}to{left:71%;top:46%;opacity:1}}
+.ring.fly{animation:fly .6s ease-out forwards}
+.ring.hit{box-shadow:0 0 0 6px #6fe38a,0 0 24px #6fe38a}
+.play{position:absolute;left:14px;bottom:14px;background:rgba(0,0,0,.6);border:0;color:#fff;padding:8px 14px;border-radius:6px;font-size:14px;cursor:pointer;z-index:4}
+.panel{width:100%;max-width:720px;padding:16px 18px 24px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#beats{display:flex;align-items:center;justify-content:center;min-height:20px}
+.dot{width:14px;height:14px;border-radius:50%;background:#555;display:inline-block;margin:0 6px}
+.dot.on{background:#ffd34d;box-shadow:0 0 10px #ffd34d}
+#msg{font-size:18px;font-weight:600;text-align:center;min-height:26px}
+#heard{font-size:14px;opacity:.75;min-height:18px;text-align:center}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button.b{border:0;border-radius:8px;padding:10px 16px;font-size:15px;font-weight:600;cursor:pointer;color:#fff;background:#4a5263}
+button.b.primary{background:#e0573d;font-size:17px;padding:12px 26px}
+button.b.ok{background:#2f9e5b}
+button.b.no{background:#8a5a2b}
+button.b:disabled{opacity:.4;cursor:default}
+.teacher{font-size:13px;opacity:.7;text-align:center}
+footer{font-size:13px;opacity:.6;padding:0 18px 24px;max-width:720px;line-height:1.6}
+#end{display:none;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tongue Twister · R / L 발음 게임</h1>
+  <span id="progress">0 / 8</span>
+</header>
+
+<div class="scene">
+  <div class="title">영어 발음 연습 게임</div>
+  <div class="track"></div>
+  <div class="board back"></div>
+  <div class="board" id="board"><div class="word" id="boardWord"></div><div class="target"></div></div>
+  <div class="ring" id="ring"></div>
+  <button class="play" onclick="speak()">▶ 발음 듣기</button>
+</div>
+
+<div class="panel" id="panel">
+  <div id="beats">
+    <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+  </div>
+  <div id="msg">‘시작’ 버튼을 누르면 박자가 시작됩니다.</div>
+  <div id="heard"></div>
+  <div class="btns">
+    <button class="b primary" id="startBtn" onclick="startGame()">시작</button>
+  </div>
+  <div class="teacher">음성 인식이 잘 안 되면 선생님이 직접 판정할 수 있어요: ✔ 정답 / ✘ 다시</div>
+  <div class="btns">
+    <button class="b ok" id="okBtn" onclick="teacherPass()" disabled>✔ 정답</button>
+    <button class="b no" id="noBtn" onclick="teacherFail()" disabled>✘ 다시</button>
+  </div>
+  <div id="end">
+    <div style="font-size:28px;font-weight:800;margin-bottom:12px">🎉 모든 단어를 완료했어요!</div>
+    <button class="b primary" onclick="startGame()">다시 시작</button>
+  </div>
+</div>
+
+<footer>
+  진행 규칙: 학생이 단어를 정확히 말해야 다음 단어로 넘어갑니다. 음성 인식은 Chrome에서 마이크 권한을 허용해야 작동하며, 이 파일은 인터넷 주소(https)로 열거나 Chrome에서 직접 열어 사용하세요.
+</footer>
+
+<script>
+const WORDS = ['right','light','rock','lock','road','load','red','led'];
+const BPM = 90, BEAT = 60000 / BPM;
+let idx = 0, n = 0, timer = null, rec = null, done = false, ac = null, listening = false;
+
+const $ = id => document.getElementById(id);
+const boardWord = $('boardWord'), ring = $('ring'), board = $('board');
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const norm = s => s.toLowerCase().replace(/[^a-z]/g, '');
+
+function msg(t){ $('msg').textContent = t; }
+function setControls(running){
+  $('startBtn').disabled = running;
+  $('okBtn').disabled = !running;
+  $('noBtn').disabled = !running;
+}
+
+function beep(accent){
+  try{
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = accent ? 1200 : 800;
+    g.gain.setValueAtTime(0.2, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.08);
+    o.connect(g).connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + 0.09);
+  }catch(e){}
+}
+
+function speak(){
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(WORDS[idx]);
+    u.lang = 'en-US'; u.rate = 0.8;
+    speechSynthesis.speak(u);
+  }catch(e){ msg('소리 재생이 차단되었어요. 선생님이 직접 발음해 주세요.'); }
+}
+
+function setDots(b){
+  document.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('on', i === b));
+}
+
+function throwRing(){
+  ring.classList.remove('fly');
+  void ring.offsetWidth;
+  ring.classList.add('fly');
+}
+
+function stopAll(){
+  clearInterval(timer);
+  listening = false;
+  if(rec){ try{ rec.stop(); }catch(e){} }
+}
+
+function beginStage(){
+  stopAll();
+  done = false; n = 0;
+  ring.classList.remove('fly', 'hit');
+  boardWord.textContent = '';
+  board.classList.remove('shake');
+  $('heard').textContent = '';
+  $('progress').textContent = `${idx + 1} / ${WORDS.length}`;
+  msg('박자에 맞춰 준비하세요… 1, 2, 3, 4');
+  timer = setInterval(tick, BEAT);
+  tick();
+}
+
+function tick(){
+  if(n < 4){
+    setDots(n); beep(n === 0);
+    msg(`준비 ${n + 1}`);
+  } else {
+    const b = n % 4;
+    setDots(b); beep(b === 0);
+    if(n === 4){
+      boardWord.textContent = WORDS[idx];
+      msg('이 단어를 박자에 맞춰 말해 보세요!');
+      listen();
+    }
+    if(b === 0) throwRing();
+  }
+  n++;
+}
+
+function getRecognizer(){
+  if(rec) return rec;
+  rec = new SR();
+  rec.lang = 'en-US';
+  rec.interimResults = false;
+  rec.maxAlternatives = 5;
+  rec.onresult = e => {
+    if(done) return;
+    const alts = [...e.results[0]].map(a => norm(a.transcript));
+    $('heard').textContent = '들린 말: ' + e.results[0][0].transcript;
+    if(alts.includes(norm(WORDS[idx]))) pass(); else fail();
+  };
+  rec.onerror = e => {
+    if(e.error === 'no-speech' || e.error === 'aborted') return;
+    listening = false;
+    if(e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      msg('마이크가 허용되지 않았어요. 주소창의 마이크 설정을 ‘허용’으로 바꾸거나 ✔/✘ 버튼을 사용해 주세요.');
+    } else {
+      msg(`음성 인식 오류(${e.error}). ✔/✘ 버튼을 사용해 주세요.`);
+    }
+  };
+  rec.onend = () => { if(listening && !done){ try{ rec.start(); }catch(e){} } };
+  return rec;
+}
+
+function listen(){
+  if(!SR){
+    msg('이 브라우저는 음성 인식을 지원하지 않아요. 선생님이 ✔/✘ 버튼으로 확인해 주세요.');
+    return;
+  }
+  try{
+    getRecognizer();
+    listening = true;
+    rec.start();
+  }catch(e){
+    // 이미 실행 중이면 start()가 예외를 던지므로 무시합니다.
+  }
+}
+
+function fail(){
+  board.classList.remove('shake');
+  void board.offsetWidth;
+  board.classList.add('shake');
+  msg('아직이에요! 다시 말해 보세요. 🔁');
+}
+
+function pass(){
+  if(done) return;
+  done = true;
+  stopAll();
+  ring.classList.add('hit');
+  msg('✔ 정확해요! 다음 단어로 갑니다.');
+  setTimeout(() => {
+    idx++;
+    if(idx < WORDS.length) beginStage();
+    else finish();
+  }, 1500);
+}
+
+function teacherPass(){
+  if(n < 5){ msg('단어가 나온 뒤에 확인해 주세요.'); return; }
+  pass();
+}
+
+function teacherFail(){
+  if(n < 5 || done) return;
+  fail();
+}
+
+function finish(){
+  stopAll();
+  setControls(false);
+  setDots(-1);
+  ring.classList.remove('fly');
+  boardWord.textContent = '🎉';
+  $('progress').textContent = `${WORDS.length} / ${WORDS.length}`;
+  msg('');
+  $('heard').textContent = '';
+  $('startBtn').style.display = 'none';
+  $('end').style.display = 'block';
+}
+
+function startGame(){
+  try{ ac = ac || new (window.AudioContext || window.webkitAudioContext)(); }catch(e){}
+  idx = 0;
+  $('end').style.display = 'none';
+  $('startBtn').style.display = '';
+  setControls(true);
+  beginStage();
+}
+</script>
+</body>
+</html>
